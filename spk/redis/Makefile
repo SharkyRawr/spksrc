@@ -1,19 +1,16 @@
 SPK_NAME = redis
-SPK_VERS = 8.10.2
-SPK_REV = 20
+SPK_VERS = 8.12.0
+SPK_REV = 21
 SPK_ICON = src/redis.png
 
 DEPENDS = cross/redis
-
-# Unable to determine atomic operations for your platform
-UNSUPPORTED_ARCHS = $(OLD_PPC_ARCHS) $(ARMv5_ARCHS)
 
 MAINTAINER = hgy59
 DESCRIPTION = Redis is an open source, advanced key-value store. It is often referred to as a data structure server since keys can contain strings, hashes, lists, sets and sorted sets.
 
 DISPLAY_NAME = redis
 
-CHANGELOG = "Update redis to v8.10.2 (security fixes since v8.8.0, including RDB remote code execution, TLS authentication bypass and ACL bypass fixes)."
+CHANGELOG = "Update redis to v8.12.0."
 
 HOMEPAGE = https://redis.io
 LICENSE  = RSALv2 / SSPLv1 / AGPLv3

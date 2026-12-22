@@ -31,18 +31,12 @@ include ../../mk/spksrc.common.mk
 
 include ../../mk/spksrc.native/env-default.mk
 
-include ../../mk/spksrc.rules/depend.mk
+include ../../mk/spksrc.rules/dependency.mk
 
 include ../../mk/spksrc.rules/status.mk
 
 # Standard build pipeline (download -> ... -> install)
 include ../../mk/spksrc.build.mk
-
-###
-
-.PHONY: cat_PLIST
-cat_PLIST:
-	@true
 
 ###
 
@@ -71,7 +65,7 @@ include ../../mk/spksrc.rules.mk
 .PHONY: nativeclean
 nativeclean:
 	rm -f $(DOWNLOAD_COOKIE) $(CHECKSUM_COOKIE) $(EXTRACT_COOKIE) $(PATCH_COOKIE) \
-	      $(DEPEND_COOKIE) $(CONFIGURE_COOKIE) $(COMPILE_COOKIE) $(INSTALL_COOKIE) \
+	      $(DEPENDENCY_COOKIE) $(CONFIGURE_COOKIE) $(COMPILE_COOKIE) $(INSTALL_COOKIE) \
 	      $(STATUS_COOKIE) $(ARCHIVE_COOKIE)
 
 ### Optional archive packaging (build-archive); no-op unless ARCHIVE is set

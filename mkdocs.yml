@@ -106,6 +106,7 @@ nav:
     - user-guide/index.md
     - Installation: user-guide/installation.md
     - SSH Access: user-guide/ssh.md
+    - DSM Configuration: user-guide/dsm-configuration.md
     - Troubleshooting: user-guide/troubleshooting.md
     - Compatibility: user-guide/compatibility.md
     - Permissions: user-guide/permissions.md
@@ -180,6 +181,7 @@ nav:
       - Borgmatic: packages/borgmatic.md
       - Duplicity: packages/duplicity.md
       - Rclone: packages/rclone.md
+      - USB Sync: packages/usbsync.md
     - CLI:
       - Mosh: packages/mosh.md
       - SynoCli Devel: packages/synocli-devel.md
@@ -190,6 +192,10 @@ nav:
       - SynoCli Monitor: packages/synocli-monitor.md
       - SynoCli Net: packages/synocli-net.md
       - SynoCli VideoDriver: packages/synocli-videodriver.md
+      - SynoCli WiFi Tools: packages/synocli-wifi.md
+      - WeTTY: packages/wetty.md
+    - Desktop:
+      - Dark Mode for DSM: packages/dsm-dark-mode.md
     - Development:
       - Git: packages/git.md
       - PostgreSQL: packages/postgresql.md
@@ -202,11 +208,14 @@ nav:
       - Home Assistant: packages/homeassistant.md
       - Mosquitto: packages/mosquitto.md
     - Kernel:
+      - SynoKernel LinuxTV: packages/synokernel-linuxtv.md
       - SynoKernel USB Serial: packages/synokernel-usbserial.md
+      - SynoKernel WiFi: packages/synokernel-wifi.md
     - Media:
       - Beets: packages/beets.md
       - Comskip: packages/comskip.md
       - FFmpeg: packages/ffmpeg.md
+      - GStreamer: packages/gstreamer.md
       - ImageMagick: packages/imagemagick.md
     - Media Management:
       - Flexget: packages/flexget.md
@@ -223,9 +232,12 @@ nav:
       - Node Exporter: packages/node-exporter.md
     - Network:
       - AdGuard Home: packages/adguardhome.md
+      - Caddy: packages/caddy.md
       - Cloudflared: packages/cloudflared.md
       - DNSCrypt Proxy: packages/dnscrypt-proxy.md
+      - OpenSSH: packages/openssh.md
     - Runtime:
+      - Java OpenJDK: packages/java-openjdk.md
       - Mono: packages/mono.md
     - Security:
       - Google Authenticator: packages/google-authenticator.md
@@ -234,9 +246,8 @@ nav:
       - MinIO: packages/minio.md
     - Sync:
       - Syncthing: packages/syncthing.md
-    - Utilities:
-      - DSM Utilities: packages/dsm-utilities.md
     - Web Apps:
+      - Actual Budget: packages/actual-budget.md
       - Adminer: packages/adminer.md
       - BicBucStriim: packages/bicbucstriim.md
       - File Browser: packages/file-browser.md

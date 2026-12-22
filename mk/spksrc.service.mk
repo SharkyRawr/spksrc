@@ -183,6 +183,11 @@ ifneq ($(strip $(SERVICE_CERT)),)
 	@echo 'SERVICE_CERT="$(SERVICE_CERT)"' >> $@
 	@echo '' >> $@
 endif
+ifneq ($(filter 1 ON TRUE,$(WHEELS_OFFLINE)),)
+	@echo "# The wheelhouse ships every wheel: install_python_wheels runs pip with --no-index" >> $@
+	@echo 'WHEELS_OFFLINE=1' >> $@
+	@echo '' >> $@
+endif
 ifneq ($(STARTABLE),no)
 ifneq ($(call version_ge, ${TCVERSION}, 7.0),1)
 	@echo "# define SYNOPKG_PKGVAR for compatibility with DSM7" >> $@
@@ -254,7 +259,7 @@ ifneq ($(strip $(SPK_USR_LOCAL_LINKS)),)
 # e.g. SPK_USR_LOCAL_LINKS=etc:var/foo bin:sbin/bars
 # REMARKS: SPK_USR_LOCAL_LINKS must not overwrite existing entries created by SPK_COMMANDS
 	@jq --arg links_str '$(SPK_USR_LOCAL_LINKS)' \
-		'($$links_str | split(" ") | map(split(":")) | group_by(.[0]) | map({(.[0][0]): map(.[1])}) | add) as $$links | ."usr-local-linker" |= (to_entries + ($$links | to_entries) | group_by(.key) | map({key: .[0].key, value: map(.value) | add}) | from_entries)' \
+		'($$links_str | split(" ") | map(split(":")) | group_by(.[0]) | map({(.[0][0]): map(.[1])}) | add) as $$links | ."usr-local-linker" = ((."usr-local-linker" // {}) | to_entries + ($$links | to_entries) | group_by(.key) | map({key: .[0].key, value: map(.value) | add}) | from_entries)' \
 		$@ | sponge $@
 endif
 ifneq ($(strip $(SERVICE_WIZARD_SHARE)),)

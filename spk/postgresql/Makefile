@@ -1,17 +1,13 @@
 SPK_NAME = postgresql
-SPK_VERS = 17.11
-SPK_REV = 6
+SPK_VERS = 17.12
+SPK_REV = 7
 SPK_ICON = src/postgresql.png
 
 DEPENDS = cross/postgresql
-OPTIONAL_DEPENDS = cross/postgis cross/pgvector
-
-# libicu-74.2 (used for GCC < 5 / DSM 6) doesn't support ARMv5
-UNSUPPORTED_ARCHS = $(ARMv5_ARCHS) $(OLD_PPC_ARCHS)
 
 MAINTAINER = DigitalBox98
 DESCRIPTION = PostgreSQL is a powerful, open source object-relational database system with over 30 years of active development. This package includes PostGIS and pgvector extensions for DSM 7+.
-CHANGELOG = "1. Update PostgreSQL to 17.11. <br/>2. Update PostGIS to 3.6.4 and pgvector to 0.8.6"
+CHANGELOG = "1. Update PostgreSQL to 17.12 (security fixes). <br/>2. Includes PostGIS 3.7.0 and pgvector 0.8.7"
 DISPLAY_NAME = PostgreSQL
 STARTABLE = yes
 
@@ -26,16 +22,10 @@ NO_SERVICE_SHORTCUT = 1
 
 include ../../mk/spksrc.common.mk
 
-# Use ICU archive data packaging to avoid runtime libicudata shared library
-# loading issues observed on DSM ARMv7 systems.
-export LIBICU_DATA_PACKAGING_MODE=archive
-
-# PostGIS requires gcc 8+ (libgeos 3.14.1 and libroj 9.8.1 demand C++17)
-# Only include postgis if toolchain supports required gcc
-ifeq ($(call version_ge, $(TC_GCC), 8),1)
-DEPENDS += cross/postgis
-DEPENDS += cross/pgvector
-endif
+# Each where its own floors admit the arch: PostGIS's through libgeos and libproj (gcc 8),
+# pgvector's own (gcc 5).
+$(call depend,cross/postgis,nop)
+$(call depend,cross/pgvector,nop)
 
 # Common PostgreSQL commands available via /usr/local/bin/
 SPK_COMMANDS  = bin/psql

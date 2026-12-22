@@ -2,7 +2,8 @@
 # spksrc.spk-meta/videodriver.mk
 #
 # Video-driver meta integration: selects the videodriver meta on supported
-# archs when VIDEODRV_PACKAGE is set.
+# archs when VIDEODRV_PACKAGE is set. Its library list is videodriver-depends.mk,
+# shared with spk/synocli-videodriver.
 ###############################################################################
 
 # spk/synocli-videodriver's MIN_KERNEL_VERSION, asked the same here: x64_ARCHS contains
@@ -24,7 +25,7 @@ ifeq ($(strip $(VIDEODRV_PACKAGE)),)
 endif
 
 # set default spk/synocli-videodriver path to use
-VIDEODRV_PACKAGE_DIR = $(abspath $(CURDIR)/../../spk/$(VIDEODRV_PACKAGE))
+VIDEODRV_PACKAGE_DIR = $(BASEDIR)/spk/$(VIDEODRV_PACKAGE)
 VIDEODRV_PACKAGE_WORK_DIR = $(VIDEODRV_PACKAGE_DIR)/work-$(ARCH)-$(TCVERSION)
 
 # Videodriver library dependency list (single source of truth, also

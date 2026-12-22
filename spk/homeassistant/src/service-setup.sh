@@ -53,13 +53,6 @@ service_postinst ()
     install_python_virtualenv
     
     echo ${separator}
-    echo "Download HACS ${HACS_VERS} and install to: ${CONFIG_DIR}/custom_components/hacs"
-    wget -nv -O ${SYNOPKG_PKGVAR}/hacs.zip https://github.com/hacs/integration/releases/download/${HACS_VERS}/hacs.zip
-    mkdir -p "${CONFIG_DIR}/custom_components"
-    ${SYNOPKG_PKGDEST}/bin/unzip -qo ${SYNOPKG_PKGVAR}/hacs.zip -d ${CONFIG_DIR}/custom_components/hacs
-    rm -f ${SYNOPKG_PKGVAR}/hacs.zip
-
-    echo ${separator}
     echo "Install packages from wheelhouse"
     pip install --disable-pip-version-check --no-deps --no-input --no-index ${SYNOPKG_PKGDEST}/share/wheelhouse/*.whl
 
@@ -100,18 +93,24 @@ service_postinst ()
     CONSTRAINTS=${SITE_PACKAGES}/homeassistant/package_constraints.txt
     echo ""                                 >> ${CONSTRAINTS}
     echo "# Added by SynoCommunity package" >> ${CONSTRAINTS}
-    echo "pycares==5.0.1"                   >> ${CONSTRAINTS}
-    echo "caio==0.9.25"                     >> ${CONSTRAINTS}
-    echo "scapy==2.7.0"                     >> ${CONSTRAINTS}
-    echo "voip_utils==0.4.0"                >> ${CONSTRAINTS}
-    echo "boto3==1.37.1"                    >> ${CONSTRAINTS}
-    echo "botocore==1.37.1"                 >> ${CONSTRAINTS}
-    echo "tenacity==8.5.0"                  >> ${CONSTRAINTS}
-    echo "construct-typing==0.6.2"          >> ${CONSTRAINTS}
+    echo "cachetools==7.3.6"                >> ${CONSTRAINTS}
+    echo "cbor2==5.9.0"                     >> ${CONSTRAINTS}
     echo "click==8.1.8"                     >> ${CONSTRAINTS}
-    echo "ical==13.3.0"                     >> ${CONSTRAINTS}
-    echo "wrapt==1.17.3"                    >> ${CONSTRAINTS}
+    echo "construct-typing==0.6.2"          >> ${CONSTRAINTS}
+    echo "crc==7.1.0"                       >> ${CONSTRAINTS}
+    echo "deprecated==1.3.1"                >> ${CONSTRAINTS}
+    echo "http_ece==1.1.0"                  >> ${CONSTRAINTS}
+    echo "ical==14.3.1"                     >> ${CONSTRAINTS}
+    echo "inflection==0.5.1"                >> ${CONSTRAINTS}
+    echo "multidict==6.9.1"                 >> ${CONSTRAINTS}
+    echo "oauthlib==3.3.1"                  >> ${CONSTRAINTS}
+    echo "pycares==5.2.1"                   >> ${CONSTRAINTS}
+    echo "pycryptodome==3.24.1"             >> ${CONSTRAINTS}
+    echo "python-dateutil==2.9.0.post0"     >> ${CONSTRAINTS}
+    echo "tenacity==9.1.4"                  >> ${CONSTRAINTS}
+    echo "typer==0.12.5"                    >> ${CONSTRAINTS}
+    echo "typer-slim==0.21.2"               >> ${CONSTRAINTS}
+    echo "voip_utils==0.5.1"                >> ${CONSTRAINTS}
+    echo "wakeonlan==3.3.0"                 >> ${CONSTRAINTS}
     echo "websockets==15.0.1"               >> ${CONSTRAINTS}
-    echo "rich==10.16.2"                    >> ${CONSTRAINTS}
-    echo "pysignalr==1.3.0"                 >> ${CONSTRAINTS}
 }

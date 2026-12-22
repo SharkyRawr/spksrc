@@ -1,5 +1,5 @@
 PKG_NAME = mpd
-PKG_VERS = 0.24.8
+PKG_VERS = 0.24.18
 PKG_EXT = tar.gz
 PKG_DIST_NAME = v$(PKG_VERS).$(PKG_EXT)
 PKG_DIST_SITE = https://github.com/MusicPlayerDaemon/MPD/archive
@@ -13,20 +13,15 @@ LICENSE  = GPLv2
 # with mpd ver 0.24 (2025/03/11)
 # - switch to C++20 (GCC 12 or clang 14)
 # - removed Boost dependency
-# GCC version is too old. You need at least version 12.
-REQUIRED_MIN_DSM = 7.2
-UNSUPPORTED_ARCHS = comcerto2k
-REQUIRED_MIN_SRM = 1.3
+MIN_GCC_VERSION = 12
 
-DEPENDS  = cross/glib
-DEPENDS += cross/alsa-lib
+DEPENDS  = cross/alsa-lib
 DEPENDS += cross/libmad
 DEPENDS += cross/libogg
 DEPENDS += cross/flac
 DEPENDS += cross/audiofile
 DEPENDS += cross/libid3tag
 DEPENDS += cross/libvorbis
-DEPENDS += cross/libtheora
 DEPENDS += cross/lame
 DEPENDS += cross/libshout
 DEPENDS += cross/soxr
@@ -34,7 +29,7 @@ DEPENDS += cross/curl
 DEPENDS += cross/sqlite
 DEPENDS += cross/libexpat
 DEPENDS += cross/opus
-DEPENDS += cross/pcre
+DEPENDS += cross/pcre2
 DEPENDS += cross/libmpdclient
 
 include ../../mk/spksrc.cross-meson.mk

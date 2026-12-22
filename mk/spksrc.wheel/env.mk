@@ -18,7 +18,7 @@ PIP ?= pip
 PIP_SYSTEM = $(shell which pip)
 
 # System default pip outside from build environment
-PIP_NATIVE = $(WORK_DIR)/../../../native/$(or $(PYTHON_PACKAGE),$(SPK_NAME))/work-native/install/usr/local/bin/pip
+PIP_NATIVE = $(BASEDIR)/native/$(or $(PYTHON_PACKAGE),$(SPK_NAME))/work-native/install/usr/local/bin/pip
 
 # Why ask for the same thing twice? Always cache downloads
 PIP_CACHE_OPT ?= --find-links $(PIP_DISTRIB_DIR) --cache-dir $(PIP_CACHE_DIR)
@@ -42,9 +42,9 @@ PYTHON_STAGING_INSTALL_PREFIX = $(STAGING_INSTALL_PREFIX)
 PYTHON_INSTALL_PREFIX = $(INSTALL_PREFIX)
 endif
 
-# Enable pure-python packaging
-ifeq ($(strip $(WHEELS_PURE_PYTHON_PACKAGING_ENABLE)),)
-WHEELS_PURE_PYTHON_PACKAGING_ENABLE = FALSE
+# Bundle the pure-python wheels and install offline (--no-index)
+ifeq ($(strip $(WHEELS_OFFLINE)),)
+WHEELS_OFFLINE = FALSE
 WHEELS_2_DOWNLOAD = $(patsubst %$(WHEELS_PURE_PYTHON),,$(WHEELS))
 else
 WHEELS_2_DOWNLOAD = $(WHEELS)

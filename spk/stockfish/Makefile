@@ -1,20 +1,19 @@
 SPK_NAME = stockfish
-SPK_VERS = 16
-SPK_REV = 4
+SPK_VERS = 19
+SPK_REV = 5
 SPK_ICON = src/stockfish.png
 
 DEPENDS = cross/stockfish
-BUILD_DEPENDS = native/nodejs_22
-SPK_DEPENDS = "Node.js_v18"
+BUILD_DEPENDS = native/nodejs-22
+SPK_DEPENDS = "Node.js_v22"
 
-# C++17 requires GCC 8+ (comcerto2k has GCC 4.9.3)
-REQUIRED_MIN_DSM = 7.0
-UNSUPPORTED_ARCHS = comcerto2k
+# Node.js_v22 (Synology package) declares os_min_ver="7.2-60085"
+REQUIRED_MIN_DSM = 7.2
 
 MAINTAINER = mayweed
 DISPLAY_NAME = Stockfish
 DESCRIPTION = Strong open source chess engine. Stockfish is one of the strongest chess engines in the world. It is also much stronger than the best human chess grandmasters.
-CHANGELOG = "Update to v16. Replace legacy PHP web GUI with modern Node.js-based interface using server-side engine."
+CHANGELOG = "Update to v19 (requires DSM 7.2)."
 HOMEPAGE = https://stockfishchess.org/
 LICENSE = GPLv3
 
@@ -37,5 +36,5 @@ stockfish_extra_install:
 	install -m 755 -d $(STAGING_DIR)/share/webgui
 	cp -a src/webgui/. $(STAGING_DIR)/share/webgui/
 	cd $(STAGING_DIR)/share/webgui && \
-		PATH=$(realpath $(WORK_DIR)/../../../native/nodejs_22/work-native/node)/bin:$$PATH \
+		PATH=$(realpath $(WORK_DIR)/../../../native/nodejs-22/work-native/node)/bin:$$PATH \
 		HOME=$(WORK_DIR) npm install --production --no-audit --no-fund

@@ -1,27 +1,29 @@
 PKG_NAME = immich
-PKG_VERS = 3.2.2
+PKG_VERS = 3.4.3
 PKG_EXT = tar.gz
 PKG_DIST_NAME = v$(PKG_VERS).$(PKG_EXT)
 PKG_DIST_SITE = https://github.com/immich-app/immich/archive/refs/tags
 PKG_DIST_FILE = $(PKG_NAME)-$(PKG_VERS).$(PKG_EXT)
 PKG_DIR = $(PKG_NAME)-$(PKG_VERS)
 
-BUILD_DEPENDS = native/nodejs_22 native/pnpm native/extism-js native/binaryen
+# Immich's .nvmrc targets Node 24, but the Synology runtime is Node.js_v22.
+# Build with Node 22 and let Corepack select Immich's pinned pnpm version.
+BUILD_DEPENDS = native/nodejs-22 native/extism-js native/binaryen
 
 DEPENDS = cross/libvips
 
+# Node.js native dependencies (sharp, etc.) are only published for x64 and arm64
+REQUIRE_64BIT = 1
+
 HOMEPAGE = https://immich.app
 COMMENT  = Self-hosted photo and video backup solution.
-LICENSE  = GPLv3
+LICENSE  = AGPL-3.0
 
 INSTALL_TARGET = immich_install
 POST_INSTALL_TARGET = immich_post_install
-ENV += PATH=$(WORK_DIR)/../../../native/nodejs_22/work-native/node/bin:$(WORK_DIR)/../../../native/pnpm/work-native/bin:$(WORK_DIR)/../../../native/extism-js/work-native/install/usr/local/bin:$(WORK_DIR)/../../../native/binaryen/work-native/install/usr/local/bin:$$PATH
+ENV += PATH=$(WORK_DIR)/../../../native/nodejs-22/work-native/node/bin:$(WORK_DIR)/../../../native/extism-js/work-native/install/usr/local/bin:$(WORK_DIR)/../../../native/binaryen/work-native/install/usr/local/bin:$$PATH
 ENV += COREPACK_ENABLE_AUTO_PIN=0
 ENV += COREPACK_ENABLE_DOWNLOAD_PROMPT=0
-ENV += HUSKY=0
-ENV += HUSKY_SKIP_INSTALL=1
-ENV += SKIP_GIT_INSTALL_HOOKS=1
 
 include ../../mk/spksrc.cross-install.mk
 
@@ -34,6 +36,7 @@ endif
 
 .PHONY: immich_install
 immich_install:
+	$(RUN) corepack enable
 
 	# ------------------------------------------------------------
 	# 1. Disable prepare scripts, save ML subproject
@@ -45,7 +48,7 @@ immich_install:
 	# ------------------------------------------------------------
 	$(RUN) pnpm install --frozen-lockfile --ignore-scripts
 	# Ensure target-arch sharp prebuilt is available (frozen lockfile skips non-host platforms)
-	$(RUN) pnpm add @img/sharp-linux-$(NODE_ARCH)@0.35.3 --filter immich --ignore-scripts 2>/dev/null || true
+	$(RUN) pnpm add @img/sharp-linux-$(NODE_ARCH)@0.35.5 --filter immich --ignore-scripts 2>/dev/null || true
 
 	# ------------------------------------------------------------
 	# 3. Build (order: sdk -> plugin-sdk -> plugin-core -> cli -> server -> web)
@@ -62,14 +65,14 @@ immich_install:
 	# ------------------------------------------------------------
 	$(RUN) rm -rf immich-deploy
 	$(RUN) pnpm --filter immich deploy immich-deploy --frozen-lockfile --ignore-scripts
+	# pnpm bookkeeping is not used at runtime and carries build timestamps
+	$(RUN) rm -f immich-deploy/node_modules/.modules.yaml immich-deploy/node_modules/.pnpm-workspace-state-v1.json
 
 	# ------------------------------------------------------------
 	# 5. Add web build to deploy dir
 	# ------------------------------------------------------------
 	$(RUN) cp -a web/build immich-deploy/web
 	$(RUN) cp package.json immich-deploy/
-	# Remove "type": "module" from deployed package.json (server dist is CommonJS)
-	$(RUN) sed -i '/"type": "module"/d' immich-deploy/package.json
 
 	# ------------------------------------------------------------
 	# 6. Remove non-runtime files from deploy

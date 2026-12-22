@@ -1,5 +1,5 @@
 PKG_NAME = kavita
-PKG_VERS = 0.9.1.4
+PKG_VERS = 0.9.2
 PKG_EXT = tar.gz
 PKG_DIST_NAME = $(PKG_NAME)-linux-$(PKG_DIST_ARCH).$(PKG_EXT)
 PKG_DIST_SITE = https://github.com/Kareadita/Kavita/releases/download/v$(PKG_VERS)
@@ -25,8 +25,10 @@ PKG_DIST_ARCH = arm
 else ifeq ($(findstring $(ARCH),$(ARMv8_ARCHS)),$(ARCH))
 PKG_DIST_ARCH = arm64
 endif
+# No Kavita build is published for the other archs.
 ifeq ($(PKG_DIST_ARCH),)
-$(error Unsupported ARCH $(ARCH))
+UNSUPPORTED_ARCHS += $(ARCH)
+UNSUPPORTED_ARCHS_REASON = no Kavita build is published for this arch
 endif
 
 include ../../mk/spksrc.cross-install.mk

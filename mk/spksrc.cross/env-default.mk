@@ -52,9 +52,10 @@ endif
 #   - architecture and DSM metadata
 #
 # This file is framework-agnostic and is ALWAYS loaded once tcvars
-# generation is complete, independently of DEFAULT_ENV.
+# generation is complete, independently of TC_VARS_ENV.
 TC_VARS_MK = $(WORK_DIR)/tc_vars.mk
-TC_WORK_DIR=$(abspath $(WORK_DIR)/../../../toolchain/$(TC)/work)
+TC_VARS_OVERLAY_MK = $(WORK_DIR)/tc_vars.overlay.mk
+TC_WORK_DIR=$(BASEDIR)/toolchain/$(TC)/work
 ENV += TC_WORK_DIR=$(TC_WORK_DIR)
 
 # Core toolkit variable definitions
@@ -66,12 +67,13 @@ ENV += TC_WORK_DIR=$(TC_WORK_DIR)
 # This file is framework-agnostic and is ONLY loaded once tkvars.
 ifeq ($(strip $(REQUIRE_TOOLKIT)),1)
 TK_VARS_MK = $(WORK_DIR)/tk_vars.mk
-TK_WORK_DIR=$(abspath $(WORK_DIR)/../../../toolkit/$(TK)/work)
+TK_WORK_DIR=$(BASEDIR)/toolkit/$(TK)/work
 ENV += TK_WORK_DIR=$(TK_WORK_DIR)
 endif
 
 ifeq ($(strip $(REQUIRE_KERNEL)),1)
 ENV += REQUIRE_KERNEL_MODULE="$(REQUIRE_KERNEL_MODULE)"
+ENV += REQUIRE_KERNEL_OPTION="$(REQUIRE_KERNEL_OPTION)"
 KERNEL_ROOT = $(WORK_DIR)/linux
 ENV += KERNEL_ROOT=$(KERNEL_ROOT)
 endif
@@ -91,14 +93,14 @@ endif
 #
 #   2) tc_vars.<env>.mk
 #      - Generated per build framework
-#      - Selected via DEFAULT_ENV
+#      - Selected via TC_VARS_ENV
 #      - Extend TC_ENV with framework-specific flags
 #
 #   3) tk_vars.mk
 #      - Extend ENV with toolkit specific flags
 #
 # tc_vars.mk is always loaded once $(TCVARS_DONE) exists.
-# tc_vars.<env>.mk files are loaded based on DEFAULT_ENV.
+# tc_vars.<env>.mk files are loaded based on TC_VARS_ENV.
 # tk_vars.mk file is loaded based on REQUIRE_TOOLKIT=1.
 #
 # Result:
@@ -111,16 +113,47 @@ ifneq ($(strip $(TC)),)
 export INSTALL_DIR
 export INSTALL_PREFIX
 
-# Default is autotools / make
-DEFAULT_ENV ?= autotools flags rust
+# Two variables, two questions.
+#
+# BUILD_SYSTEM -- autotools, cargo, cmake, meson or none. What install.mk and compile.mk
+# ask about: a cmake or meson build installs through its own tool, a cargo build through
+# rust_install_target. Set by the build system's own mk, or to none by cross-virtual.mk
+# and spk.mk.
+#
+# TC_VARS_ENV -- which tc_vars.<word>.mk fragments to load. Only autotools, flags and
+# rust name a file: the cmake and meson files are tc_vars.cmake, tc_vars.meson-cross and
+# tc_vars.meson-native, with no .mk suffix, and the wildcard below never matches them.
+#
+# Both are appended, so the order packages include their mk files in does not matter.
+# This file fills in the rest: the autotools pair for an autotools build, which reads
+# CC and the flags from the environment, then rust for every package. cmake and meson
+# read theirs from their own generated file; cargo reads the per-triple and HOST_*
+# names tc_vars.rust.mk states. rust is loaded for every package because any of them may
+# build crates, and tc_vars.rust.mk is also where RUST_TARGET and TC_RUSTUP_TOOLCHAIN
+# come from -- so a package calling cargo itself needs no rust mk of its own.
+# none means nothing is built: cross-virtual.mk and spk.mk set it, and each
+# env-<system>.mk declines to append over it, so an env pulled in further down the tree
+# -- wheel.mk reaches env-cmake.mk for a python spk -- cannot turn it into a build.
+ifneq ($(filter none,$(BUILD_SYSTEM)),)
+  TC_VARS_ENV :=
+else
+  ifeq ($(strip $(BUILD_SYSTEM)),)
+    BUILD_SYSTEM += autotools
+  endif
+  ifneq ($(filter autotools,$(BUILD_SYSTEM)),)
+    TC_VARS_ENV += autotools flags
+  endif
+  TC_VARS_ENV += rust
+endif
 
-# Map DEFAULT_ENV definitions to filenames
-TC_VARS_FILES := $(wildcard $(foreach b,$(DEFAULT_ENV),$(WORK_DIR)/tc_vars.$(b).mk))
+# Map TC_VARS_ENV to filenames; sort drops any word added twice.
+TC_VARS_FILES := $(wildcard $(foreach b,$(sort $(TC_VARS_ENV)),$(WORK_DIR)/tc_vars.$(b).mk))
 
 # Load full toolchain environment ONLY after tc_vars have been generated at stage1
 ifeq ($(wildcard $(TCVARS_DONE)),$(TCVARS_DONE))
   ENV += TC=$(TC)
   $(eval -include $(TC_VARS_MK))
+  $(eval -include $(TC_VARS_OVERLAY_MK))
   $(eval -include $(TC_VARS_FILES))
   ENV += $(TC_ENV)
 endif
@@ -176,7 +209,7 @@ ifeq ($(strip $(GCC_DEBUG_INFO)),1)
     endif
 
     # Check compression support and add to flags
-    GCC_SUPPORTS_GZ := $(shell echo | $(WORK_DIR)/../../../toolchain/syno-$(ARCH)-$(TCVERSION)/work/$(TC_TARGET)/bin/$(TC_PREFIX)gcc -gz -E - 2>/dev/null 1>&2 && echo yes)
+    GCC_SUPPORTS_GZ := $(shell echo | $(BASEDIR)/toolchain/syno-$(ARCH)-$(TCVERSION)/work/$(TC_TARGET)/bin/$(TC_PREFIX)gcc -gz -E - 2>/dev/null 1>&2 && echo yes)
     ifeq ($(strip $(GCC_SUPPORTS_GZ)),yes)
       GCC_DEBUG_FLAGS += -gz
     endif

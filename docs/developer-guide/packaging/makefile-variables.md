@@ -42,9 +42,29 @@ almost every package wants.
 | `PKG_DOWNLOAD_METHOD` | Fetches | Revision variable |
 |-----------------------|---------|-------------------|
 | unset / anything else | the tarball at `PKG_DIST_SITE/PKG_DIST_NAME` | — |
-| `git` | a clone, archived to a tarball | `PKG_GIT_HASH` |
+| `git` | a clone, archived to a tarball | `PKG_GIT_HASH`, or `PKG_GIT_TAG` |
 | `svn` | an export, archived to a tarball | `PKG_SVN_REV` (or `HEAD`) |
 | `hg` | a clone, archived to a tarball | `PKG_HG_REV` (or `tip`) |
+
+**A tag instead of a hash.** `PKG_GIT_TAG` names the revision by tag, e.g.
+`PKG_GIT_TAG = znc-$(PKG_VERS)`, so a version bump is `PKG_VERS` and the digests. Set
+one of `PKG_GIT_HASH` and `PKG_GIT_TAG`, not both. A tag can be moved upstream; the
+digests catch it. The tarball and its directory are `$(PKG_NAME)-git<hash or tag>`.
+
+**Submodules.** `git archive` leaves a submodule an empty directory. When the
+build needs one, list its path in `PKG_GIT_SUBMODULES`: it is added to the
+tarball at the commit the superproject pins at that revision, from the URL its
+`.gitmodules` gives. Same sources, same tarball, so the digests hold.
+
+```makefile
+# znc's GitHub archive has no Csocket, which it cannot build without
+PKG_GIT_TAG = znc-$(PKG_VERS)
+PKG_GIT_SUBMODULES = third_party/Csocket third_party/cctz
+PKG_DOWNLOAD_METHOD = git
+PKG_DIST_SITE = https://github.com/znc/znc.git
+PKG_DIST_FILE = $(PKG_NAME)-git$(PKG_GIT_TAG).$(PKG_EXT)
+PKG_DIR = $(PKG_NAME)-git$(PKG_GIT_TAG)
+```
 
 The VCS methods build the tarball locally from one repository, so **everything
 below applies to HTTP downloads only** — there is nothing to mirror when the
@@ -143,6 +163,7 @@ release and point `PKG_DIST_MIRRORS` at it.
 | `DEPENDS` | Cross packages to build/include |
 | `BUILD_DEPENDS` | Packages needed only for building |
 | `NATIVE_DEPENDS` | Native tools needed for building |
+| `OPTIONAL_DEPENDS` | Dependencies some architectures pull and others do not |
 
 ```makefile
 # Include these in the SPK
@@ -151,6 +172,91 @@ DEPENDS = cross/curl cross/openssl3
 # Only needed during build
 BUILD_DEPENDS = native/cmake
 ```
+
+A feature that comes with its own dependency is best declared with
+[`$(call depend,...)`](../../reference/macros.md#dependencies): the dependency is taken,
+with its switch, wherever its own floors are met — no condition to copy from it.
+
+```makefile
+$(call depend,cross/vvenc,--enable-libvvenc)
+```
+
+### How DEPENDS and OPTIONAL_DEPENDS are processed
+
+The two lists are read in different ways depending on what make is asked to do.
+
+| Context | `DEPENDS` | `OPTIONAL_DEPENDS` |
+|---------|-----------|--------------------|
+| Build (`make arch-<arch>-<vers>`, `make ARCH=… TCVERSION=…`) | built, in list order | **not built** -- only what also reached `DEPENDS` is |
+| Pre-check, before any build | its whole tree checked against the arch's capability gates; any refusal stops the build | ignored |
+| `make check-<arch>-<vers>` | listed as **required** | walked too, listed as **optional**; never a refusal |
+| No `ARCH` (`make dependency-list-spk`, `dependency-flat`, `dependency-tree`) | walked | **walked like `DEPENDS`** |
+
+**Building.** `depend_target` (`spksrc.rules/dependency.mk`) runs `native/` dependencies
+first, then every `cross/` entry of `BUILD_DEPENDS` and `DEPENDS`, one after the other, in
+the order the list ends up with, each as a full make in its own directory staging into the
+caller's `WORK_DIR`. A dependency reached by several paths is built once per run. Where one
+package must be built before another (tvheadend's pngquant before zlib), the order of
+`DEPENDS` is what guarantees it.
+
+**Without an `ARCH`** every condition a Makefile tests is false or empty (`TC_GCC` is
+unset), so `DEPENDS` alone would miss whatever an architecture adds. That is why
+`OPTIONAL_DEPENDS` exists: it names everything **some** architecture may pull, and the
+no-`ARCH` walks follow it. The CI pre-downloads sources from `make dependency-list-spk`,
+which runs exactly there -- a dependency named only under a condition, and not in
+`OPTIONAL_DEPENDS`, is never fetched into the distrib cache.
+
+**Under an `ARCH`**, `OPTIONAL_DEPENDS` is a declaration, not a build list: an entry is
+built only when it also reached `DEPENDS`. `WALK_OPTIONAL_DEPENDS=1` makes a walk follow it
+anyway, for reporting -- the **optional** section of `make check` -- and changes nothing
+about what gets built. `make check` also says which of the package's own optional
+dependencies this arch ended up with (`optional in use` / `optional unused`).
+
+**Capability gates.** The pre-check walks the required tree (`DEPENDS`, recursively) and
+refuses the arch if any package in it fails a floor (`MIN_GCC_VERSION`,
+`MIN_GLIBC_VERSION`, `MIN_KERNEL_VERSION`, `REQUIRE_64BIT`, `UNSUPPORTED_ARCHS`, …), naming
+every one. An optional dependency's floor never refuses the package -- which is exactly why
+a dependency the build can do without must not sit in `DEPENDS` unconditionally.
+
+#### `$(call depend,...)`: resolved before the pre-check
+
+[`$(call depend,...)`](../../reference/macros.md#dependencies) fills both lists for you.
+Its optional form declares the packages in `OPTIONAL_DEPENDS` and registers them;
+`spksrc.rules/depend.mk`, included by the entry points just **before** the pre-check, then
+asks each candidate's own tree whether it supports `ARCH`-`TCVERSION` (the same verdict as
+`make check`) and appends the supported ones to `DEPENDS`, with their switches. So:
+
+- **Verdicts are computed once per work directory**, all candidates in parallel, and kept in
+  `work-<arch>-<vers>/depend-<package>.mk`. After changing a dependency's floors,
+  `make spkclean` (or `clean`) recomputes them.
+- **The order is the order of the Makefile.** Each call leaves a placeholder in `DEPENDS`
+  and `CONFIGURE_ARGS` where it stands, which the outcome replaces -- the package and its
+  switches, the `<else>` switches, or nothing -- exactly as an `ifeq` at that line would.
+- **Dependency walks** (pre-check, `make check`, `dependency-flat` under an arch) do not
+  compute optional verdicts: they reuse the file a build wrote, or leave optional
+  dependencies out -- the required tree stays the required tree. **Required alternatives**
+  (`cross/a|cross/b` with no switch, a virtual package) are resolved in walks too, since the
+  tree must hold the version that is picked.
+- **With no `ARCH`** nothing is resolved; the `OPTIONAL_DEPENDS` declaration carries every
+  candidate to `dependency-list-spk`.
+
+#### Writing it
+
+- **Include `spksrc.common.mk` before the first `$(call depend,...)`.** The macro is defined
+  there; called earlier, it expands to nothing, silently. Virtual packages need it too.
+- **Never reset `DEPENDS`, `CONFIGURE_ARGS` or `OPTIONAL_DEPENDS` with `=` after a call**:
+  it wipes what the calls declared, placeholders included. Use `+=`, or put the `=` first.
+- **Test the content of `DEPENDS` or `CONFIGURE_ARGS` only after the entry point**
+  (`include ../../mk/spksrc.spk.mk`, `spksrc.cross-*.mk`): until `spksrc.rules/depend.mk`
+  has run, they hold the placeholder, not the package, so an
+  `ifneq ($(filter cross/x,$(DEPENDS)),)` placed earlier is always false. After the
+  include it sees the verdict.
+- **A call inside an `ifeq` that a no-`ARCH` parse does not enter** (`VIDEODRV_ON`, an arch
+  test) cannot declare its package: name it in `OPTIONAL_DEPENDS` yourself.
+- **Keep `ifeq` for conditions that belong to the consumer**, not to the dependency: a
+  videodriver option, a choice paired with the `spk/` (tvheadend's ffmpeg4 or ffmpeg8).
+  A condition that merely repeats a dependency's floor goes away: declare the floor in the
+  dependency and use `$(call depend,...)`.
 
 ### SPK Dependencies
 
@@ -259,6 +365,8 @@ These variables apply to `spk/` package Makefiles.
 | `SERVICE_WIZARD_SHARENAME` | Wizard share variable for shared folder |
 | `FWPORTS` | Path to firewall port configuration file |
 | `SPK_COMMANDS` | List of `bin/command` paths for `/usr/local/bin` symlinks |
+| `SCHEDULED_TASK_BOOTUP`, `SCHEDULED_TASK_SHUTDOWN` | DSM 6 and 7: script and arguments of Task Scheduler tasks created and deleted by the wizards, run as root at boot-up and shutdown ([Scheduled Tasks](wizards.md#scheduled-tasks-dsm-6-and-7)) |
+| `SCHEDULED_TASK_POSTINSTALL` | DSM 6 and 7: post-install hook run by the install guard after the package files are installed ([Scheduled Tasks](wizards.md#scheduled-tasks-dsm-6-and-7)) |
 
 ```makefile
 STARTABLE = yes
@@ -289,6 +397,7 @@ human-readable reason.
 |----------|-------------|
 | `MIN_GCC_VERSION` | Needs at least this gcc (e.g. `8`, `4.9`) |
 | `MIN_BINUTILS_VERSION` | Needs at least this binutils — the `as` and `ld` the toolchain ships |
+| `MIN_RUSTC_BINUTILS_VERSION` | Needs at least this `ld` for the Rust link — the binutils overlay's where `RUSTC_LINK_VIA_BINUTILS_OVERLAY` is on, else the toolchain's |
 | `MIN_GLIBC_VERSION` | Needs at least this glibc — a runtime floor no toolchain can lift |
 | `MIN_KERNEL_VERSION` | Needs at least this kernel — a runtime floor no toolchain can lift |
 | `MIN_RUSTC_VERSION` | Needs at least this rustc (e.g. `1.85`) |
@@ -303,6 +412,9 @@ MIN_RUSTC_VERSION = 1.85
 
 # Needs an ld that knows R_PPC_TLSGD → binutils 2.20 or newer
 MIN_BINUTILS_VERSION = 2.20
+
+# Its Rust modules need a newer ld than the C around them
+MIN_RUSTC_BINUTILS_VERSION = 2.30
 
 # Needs a 64-bit target (e.g. SVT-AV1)
 REQUIRE_64BIT = 1
@@ -351,22 +463,63 @@ package under both a required and an optional parent counts as required.
 The pre-check runs the same walk on the required set, so a refused build names every
 blocker at once instead of stopping at the first.
 
-**Keep the floor consistent between `spk/` and `cross/`.** A floor on an `spk/`
-package belongs on its matching `cross/` package too, so a build is refused at its
-own level instead of failing deep in a dependency. If you add a floor to `spk/foo`,
-add it to `cross/foo` as well.
+**Declare a floor once, on the package that hits it.** That is a `cross/` package:
+the pre-check and `make check` walk the whole required tree, so `spk/foo` is refused by
+a floor on `cross/foo` -- or on anything below it -- and the refusal names that package.
+A copy in `spk/foo` adds nothing, and drifts when the `cross/` package moves. Declare
+`MIN_*` in a `cross/` Makefile before its `include ../../mk/spksrc.cross-*.mk`: set
+after it, a floor is not seen.
 
-**Let the essential dependencies set the floor.** Every mandatory dependency must
-build at the floor the package declares; if one of them needs a newer gcc or glibc,
-raise the floor on the package *and* its `cross/` to match. Do **not** push that
-floor onto a shared `cross/` library, though — a library keeps the minimum *it*
+An `spk/` declares only what it needs itself:
+
+- something the `spk/` builds on its own, such as a Python wheel compiled from
+  `WHEELS` (duplicity's protobuf wheel needs gcc 4.9: `MIN_GCC_VERSION = 4.9` in
+  `spk/duplicity`);
+- the platform it runs on, which no toolchain changes: `REQUIRED_MIN_DSM` /
+  `REQUIRED_MIN_SRM` when the package relies on something Synology ships only from a
+  given DSM version (a PHP, a web server, a system library).
+
+**Let each dependency carry its own floor.** A mandatory dependency's floor reaches
+every package above it through the tree: do not repeat it on the package. Nor push a
+package's floor down onto a shared `cross/` library -- a library keeps the minimum *it*
 needs, so other packages built against it at a lower floor stay buildable.
 
-**Gate an optional dependency instead of raising the floor.** When a dependency is
-optional, do not lift the whole package's floor for it. Guard it with an `ifeq` (on
-the arch, or a capability group) and keep the configure options that use it inside
-the same block, so the dependency and its flags turn on together — the way optional
-ffmpeg-backed features are wired.
+**Check what a gcc floor hides.** A floor found on the vendor toolchains can mask a
+further one: once the gcc overlay meets `MIN_GCC_VERSION` everywhere, the same package
+may stop on an old glibc (mergerfs needs glibc 2.19 for `O_TMPFILE`, hidden behind its
+gcc 4.8). When in doubt, build it with the overlay on ppc853x-5.2, 88f6281-6.2.4,
+x86-5.2 and hi3535-6.2.4 -- glibc 2.8, 2.15, 2.17 and 2.19.
+
+**Make an optional dependency optional instead of raising the floor.** When a
+dependency is optional, do not lift the whole package's floor for it. Declare it with
+`$(call depend,cross/x,--enable-x)`: it is taken, with its configure option, wherever its
+own floors are met, and dropped elsewhere -- the way ffmpeg's codecs are wired. See
+[How DEPENDS and OPTIONAL_DEPENDS are processed](#how-depends-and-optional_depends-are-processed).
+
+In an `spk/` that gathers tools, every optional one goes the same way, grouped right after
+`spksrc.common.mk`; what comes with a tool -- its description, its commands -- follows
+`spksrc.spk.mk`, where the verdicts are known:
+
+```makefile
+include ../../mk/spksrc.common.mk
+
+$(call depend,cross/nnn,nop)
+$(call depend,cross/fuse3|cross/fuse,nop)
+
+# ...
+
+include ../../mk/spksrc.spk.mk
+
+ifneq ($(filter cross/nnn,$(DEPENDS)),)
+OPTIONAL_DESC := $(OPTIONAL_DESC)", nnn"
+SPK_COMMANDS += bin/nnn
+endif
+```
+
+Do not add a tool under an arch list or a `TC_*` test copied from its `cross/` package:
+the copy drifts, and a dependency added under a condition is invisible to
+`dependency-list-spk`, so the CI neither fetches it nor rebuilds the package when it
+changes.
 
 ### Exclude architectures explicitly
 

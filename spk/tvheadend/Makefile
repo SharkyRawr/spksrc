@@ -1,10 +1,10 @@
 SPK_NAME = tvheadend
 SPK_SHORT_VERS = 4.3
-SPK_GIT_HASH = ddb984f4
-SPK_GIT_DATE = 20260807
+SPK_GIT_HASH = 15068a97
+SPK_GIT_DATE = 20261115
 SPK_VERS = $(SPK_SHORT_VERS).$(SPK_GIT_DATE)
 TVH_VERS = $(SPK_SHORT_VERS)~$(SPK_GIT_HASH)
-SPK_REV = 50
+SPK_REV = 52
 SPK_ICON = src/tvheadend.png
 DSM_UI_DIR = app
 
@@ -32,8 +32,12 @@ DESCRIPTION = Tvheadend is a TV streaming server and recorder for Linux, FreeBSD
 DESCRIPTION_FRE = Tvheadend est un serveur de streaming et enregistreur TV pour Linux, FreeBSD et Android prenant en charge DVB-S, DVB-S2, DVB-C, DVB-T, ATSC, ISDB-T, IPTV, SAT IP et HDHomeRun comme sources d\'entrée. Tvheadend offre le streaming HTTP, HTSP et SAT IP.
 DISPLAY_NAME = Tvheadend
 STARTABLE = yes
-CHANGELOG  = "1. Update to latest git version ddb984f4 of August 7th 2026<br/>"
-CHANGELOG += "2. Experimental migration to ffmpeg 8.1 with hardware transcoding<br/>"
+CHANGELOG  = "1. Update to latest git version 15068a97 of November 15th 2026<br/>"
+CHANGELOG += "2. Experimental migration to ffmpeg 8.1 with hardware transcoding \(TVH-\#2117\)<br/>"
+CHANGELOG += "3. Experimental shared channel cache: record from cache, HTSP timeshift and keep tuned channels \(TVH-\#2249\)<br/>"
+CHANGELOG += "4. Add tv_postremove_cleanup.sh post-remove command to delete comskip and scene marker files<br/>"
+CHANGELOG += "5. Intel Quick Sync Video (QSV) with MediaSDK or oneVPL, on DSM 6 too<br/>"
+CHANGELOG += "6. Fix the FFmpeg 4 dependency on the archs that use it (toolchains older than gcc 4.9: ARMv5, hi3535, ...): the package is ffmpeg, not ffmpeg4 \(\#7719\)<br/>"
 LICENSE = GPL v3
 
 CONF_DIR = src/conf/
@@ -72,11 +76,20 @@ WHEELS += src/requirements-pure.txt
 export TVH_VERS
 
 POST_SERVICE_TARGET = tvh_post_service
+POST_STRIP_TARGET = tvh_extra_install
 
 include ../../mk/spksrc.spk-meta.mk
 
+# Post-remove command deleting the comskip and scene marker files left next
+# to a removed recording
+.PHONY: tvh_extra_install
+tvh_extra_install:
+	install -m 755 -d $(STAGING_DIR)/bin
+	install -m 755 src/tv_postremove_cleanup.sh $(STAGING_DIR)/bin/tv_postremove_cleanup.sh
+
 .PHONY: tvh_post_service
+# The installed package name, not the spk directory: spk/ffmpeg4 installs as "ffmpeg".
 tvh_post_service:
 	sed -i -e 's/_PYTHON_PACKAGE_/$(PYTHON_PACKAGE)/g' \
-	       -e 's/_FFMPEG_PACKAGE_/$(FFMPEG_PACKAGE)/g' \
+	       -e 's/_FFMPEG_PACKAGE_/$(or $(FFMPEG_SPK_NAME),$(FFMPEG_PACKAGE))/g' \
 	           $(WORK_DIR)/scripts/service-setup

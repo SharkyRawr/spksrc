@@ -1,5 +1,5 @@
 PKG_NAME = openssl3
-PKG_VERS = 3.5.8
+PKG_VERS = 3.5.9
 PKG_EXT = tar.gz
 PKG_DIST_NAME = openssl-$(PKG_VERS).$(PKG_EXT)
 PKG_DIST_SITE = https://www.openssl.org/source
@@ -23,6 +23,11 @@ CONFIGURE_ARGS += shared
 CONFIGURE_ARGS += no-tests
 # avoid multilib postfix (like lib64 for 64-bit archs):
 CONFIGURE_ARGS += --libdir=lib
+
+# Configure takes CFLAGS from the environment in place of its own flags, -O3
+# among them, and spksrc always sets it: without a level of its own, the
+# library is built -O0.
+ADDITIONAL_CFLAGS = -O3
 
 include ../../mk/spksrc.cross-cc.mk
 

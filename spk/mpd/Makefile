@@ -1,18 +1,16 @@
 SPK_NAME = mpd
-SPK_VERS = 0.24.8
-SPK_REV = 4
+SPK_VERS = 0.24.18
+SPK_REV = 6
 SPK_ICON = src/mpd.png
-DSM_UI_DIR = app
 
 DEPENDS = cross/mpd cross/mpc
 
+# cross/mpd needs gcc 12 and no SRM toolchain goes past
 REQUIRED_MIN_DSM = 7.2
-UNSUPPORTED_ARCHS = comcerto2k
-REQUIRED_MIN_SRM = 1.3
 
 MAINTAINER = hgy59
 DESCRIPTION = Music Player Daemon \(MPD\) is a flexible, powerful, server-side application for playing music. Through plugins and libraries it can play a variety of sound files while being controlled by its network protocol.
-CHANGELOG = "1. Update MPD to v0.24.8 (requires DSM 7.2+ for C++20 support). <br/>2. Include mpc command-line client for diagnostics."
+CHANGELOG = "1. Update MPD to v0.24.18."
 
 DISPLAY_NAME = Music Player Daemon
 

@@ -1,12 +1,15 @@
 PKG_NAME = seerr
-PKG_VERS = 3.5.0
+PKG_VERS = 3.5.2
 PKG_EXT  = tar.gz
 PKG_DIST_NAME = v$(PKG_VERS).$(PKG_EXT)
 PKG_DIST_SITE = https://github.com/seerr-team/seerr/archive/refs/tags
 PKG_DIST_FILE = seerr-$(PKG_VERS).$(PKG_EXT)
 PKG_DIR = seerr-$(PKG_VERS)
 
-BUILD_DEPENDS = native/nodejs_22
+BUILD_DEPENDS = native/nodejs-22
+
+# Node.js optional dependencies are only installed for x64 and arm64
+REQUIRE_64BIT = 1
 
 HOMEPAGE = https://github.com/seerr-team/seerr
 COMMENT  = Media request management with Jellyfin, Plex, and Emby integration.
@@ -17,12 +20,9 @@ INSTALL_TARGET = seerr_install
 # ------------------------------------------------------------
 # Build environment
 # ------------------------------------------------------------
-ENV += PATH=$(WORK_DIR)/../../../native/nodejs_22/work-native/node/bin:$$PATH
+ENV += PATH=$(WORK_DIR)/../../../native/nodejs-22/work-native/node/bin:$$PATH
 ENV += COREPACK_ENABLE_AUTO_PIN=0
 ENV += COREPACK_ENABLE_DOWNLOAD_PROMPT=0
-ENV += HUSKY=0
-ENV += HUSKY_SKIP_INSTALL=1
-ENV += SKIP_GIT_INSTALL_HOOKS=1
 
 include ../../mk/spksrc.cross-install.mk
 
@@ -61,18 +61,23 @@ seerr_install:
 	# ------------------------------------------------------------
 	# 2. Install deps + build
 	# ------------------------------------------------------------
-	$(RUN) pnpm install --frozen-lockfile
+	$(RUN) pnpm install --frozen-lockfile --ignore-scripts
 	$(RUN) COMMIT_TAG=$(PKG_VERS) pnpm build
 
 	# ------------------------------------------------------------
 	# 3. Native binaries for target architecture ($(NODE_ARCH))
 	# ------------------------------------------------------------
-	# sqlite3 - download prebuilt napi binary
-	$(RUN) sh -c 'cd node_modules/sqlite3 && npx prebuild-install -r napi --platform linux --arch $(NODE_ARCH)'
+	# sqlite3 - build from source; its prebuilt requires GLIBC 2.38 (DSM 7.2 has 2.36)
+	$(RUN) sh -c 'cd node_modules/sqlite3 && \
+		$(WORK_DIR)/$(PKG_DIR)/node_modules/.bin/node-gyp rebuild \
+			--arch=$(NODE_ARCH) \
+			--nodedir=$(WORK_DIR)/../../../native/nodejs-22/work-native/node'
+	$(RUN) $(call tc,strip) --strip-unneeded node_modules/sqlite3/build/Release/node_sqlite3.node
 
 	# bcrypt bundles prebuilts in prebuilds/ dir
-	# Keep only the target architecture prebuild (linux-x64 or linux-arm64)
+	# Keep only the target architecture's glibc prebuild
 	$(RUN) find node_modules/bcrypt/prebuilds -mindepth 1 -maxdepth 1 ! -name "linux-$(NODE_ARCH)" -exec rm -rf {} +
+	$(RUN) find node_modules/bcrypt/prebuilds/linux-$(NODE_ARCH) -name '*.musl.node' -delete
 	$(RUN) rm -rf node_modules/bcrypt/lib
 
 	# ------------------------------------------------------------

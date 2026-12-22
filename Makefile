@@ -65,12 +65,12 @@ all-noarch:  ## Build every noarch (override ARCH) SPK
 ##@ Clean
 
 ifneq ($(firstword $(MAKECMDGOALS)),test)
-clean: $(addsuffix -clean,$(SUPPORTED_SPKS))  ## Clean all SPK, native and cross work dirs
-clean: native-clean cross-clean
+clean: $(addsuffix -clean,$(SUPPORTED_SPKS))  ## Clean all SPK, native, cross and driver work dirs
+clean: native-clean cross-clean driver-clean
 endif
 
 dist-clean: clean  ## Clean everything, including kernel/toolchain/toolkit
-dist-clean: kernel-clean toolchain-clean toolkit-clean
+dist-clean: kernel-clean toolchain-clean overlay-clean toolkit-clean
 
 native-clean:  ## Clean all native/ work dirs
 	@for native in $(dir $(wildcard native/*/Makefile)) ; \
@@ -82,6 +82,12 @@ toolchain-clean:  ## Clean all toolchain/ work dirs
 	@for tc in $(dir $(wildcard toolchain/*/Makefile)) ; \
 	do \
 	    $(MAKE) -C $${tc} clean ; \
+	done
+
+overlay-clean:  ## Clean all overlay/ work dirs
+	@for ovl in $(dir $(wildcard overlay/*/Makefile)) ; \
+	do \
+	    $(MAKE) -C $${ovl} clean ; \
 	done
 
 toolkit-clean:  ## Clean all toolkit/ work dirs
@@ -100,6 +106,12 @@ cross-clean:  ## Clean all cross/ work dirs
 	@for cross in $(dir $(wildcard cross/*/Makefile)) ; \
 	do \
 	    $(MAKE) -C $${cross} clean ; \
+	done
+
+driver-clean:  ## Clean all driver/ work dirs
+	@for driver in $(dir $(wildcard driver/*/Makefile)) ; \
+	do \
+	    $(MAKE) -C $${driver} clean ; \
 	done
 
 spk-clean:  ## Clean all spk/ work dirs
@@ -133,8 +145,8 @@ prepare: downloads  ## Download sources and build all toolchains
 	    $(MAKE) -C $${tc} ; \
 	done
 
-downloads:  ## Download all cross/ package sources
-	@for dl in $(dir $(wildcard cross/*/Makefile)) ; \
+downloads:  ## Download all cross/ and driver/ package sources
+	@for dl in $(dir $(wildcard cross/*/Makefile driver/*/Makefile)) ; \
 	do \
 	    $(MAKE) -C $${dl} download ; \
 	done
@@ -175,6 +187,12 @@ cross-digests:  ## Regenerate digests for all cross/ packages
 	@for cross in $(dir $(wildcard cross/*/Makefile)) ; \
 	do \
 	    $(MAKE) -C $${cross} digests ; \
+	done
+
+driver-digests:  ## Regenerate digests for all driver/ packages
+	@for driver in $(dir $(wildcard driver/*/Makefile)) ; \
+	do \
+	    $(MAKE) -C $${driver} digests ; \
 	done
 
 ##@ Lint
@@ -228,7 +246,7 @@ local.mk:
 .PHONY: overlay-defaults
 overlay-defaults: local.mk
 	@grep -q "^OVERLAY_RUSTC" local.mk    || echo "OVERLAY_RUSTC ?= 1" >> local.mk
-	@grep -q "^OVERLAY_BINUTILS" local.mk || echo "OVERLAY_BINUTILS ?= 0" >> local.mk
+	@grep -q "^OVERLAY_BINUTILS" local.mk || echo "OVERLAY_BINUTILS ?= 1" >> local.mk
 	@# migrate an earlier '=' form: it would override an environment prefix
 	@sed -i -e "s/^OVERLAY_RUSTC = /OVERLAY_RUSTC ?= /" -e "s/^OVERLAY_BINUTILS = /OVERLAY_BINUTILS ?= /" local.mk
 

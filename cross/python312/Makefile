@@ -1,5 +1,5 @@
 PKG_NAME = python312
-PKG_VERS = 3.12.13
+PKG_VERS = 3.12.16
 PKG_VERS_MAJOR_MINOR = $(word 1,$(subst ., ,$(PKG_VERS))).$(word 2,$(subst ., ,$(PKG_VERS)))
 PKG_EXT = tar.xz
 PKG_DIST_NAME = Python-$(PKG_VERS).$(PKG_EXT)
@@ -35,6 +35,12 @@ CONFIGURE_ARGS += --with-readline=readline
 CONFIGURE_ARGS += --disable-test-modules
 
 include ../../mk/spksrc.common.mk
+
+# glibc before 2.9 has <endian.h> without htole64() and the other byte-order macros the
+# HACL hashes use: patches/glibc-lt-2.9 defines them, there only.
+ifeq ($(call version_lt,$(TC_GLIBC),2.9),1)
+PATCHES += $(sort $(wildcard patches/glibc-lt-2.9/*.patch))
+endif
 
 # optionally generate optimized code
 ifeq ($(strip $(PYTHON_OPTIMIZE)),1)

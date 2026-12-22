@@ -5,10 +5,12 @@
 #
 ###############################################################################
 
-# Force CMake environment, bypassing default autotools settings. The rust tc_vars come
-# along for projects that build crates (Corrosion): cargo runs at build time, where the
-# toolchain file's set(ENV{...}) from configure time no longer reach it.
-DEFAULT_ENV ?= cmake rust
+# CMake reads the flags from its own generated toolchain file, so no tc_vars fragment is
+# asked for here. env-default.mk adds rust for every cross package, which a Corrosion
+# project needs at build time, past where the toolchain file's set(ENV{...}) reaches.
+ifeq ($(filter none,$(BUILD_SYSTEM)),)
+BUILD_SYSTEM += cmake
+endif
 
 # We normally build regular Release
 ifeq ($(strip $(CMAKE_BUILD_TYPE)),)
@@ -22,6 +24,10 @@ CONFIGURE_ARGS += -DCMAKE_BUILD_TYPE=$(CMAKE_BUILD_TYPE)
 
 # Set the default install prefix
 CONFIGURE_ARGS += -DCMAKE_INSTALL_PREFIX=$(INSTALL_PREFIX)
+
+# Generic toolchain-file configuration
+# Used for per-dependency CMAKE_TOOLCHAIN_FILE_PKG
+CMAKE_TOOLCHAIN_FILE_WRK = $(WORK_DIR)/tc_vars.cmake
 
 # DSM7 appdir
 ifeq ($(call version_ge, ${TCVERSION}, 7.0),1)
@@ -50,7 +56,7 @@ endif
 # Use native cmake (latest stable)
 ifeq ($(strip $(USE_NATIVE_CMAKE)),1)
   BUILD_DEPENDS += native/cmake
-  CMAKE_PATH = $(abspath $(CURDIR)/../../native/cmake/work-native/install/usr/local/bin)
+  CMAKE_PATH = $(BASEDIR)/native/cmake/work-native/install/usr/local/bin
   ENV += PATH=$(CMAKE_PATH):$$PATH
   export PATH := $(CMAKE_PATH):$(PATH)
 endif
@@ -71,7 +77,7 @@ endif
 #    .s is raw assembly passed to as
 #    .S is assembly which expects to be preprocessed by a cpp then fed to assembler
 # Setting the following for ARM may help:
-#    ENV += AS=$(abspath $(CURDIR)/../../toolchain/syno-$(ARCH)-$(TCVERSION)/work/$(TC_TARGET)/bin/$(TC_PREFIX)gcc)
+#    ENV += AS=$(BASEDIR)/toolchain/syno-$(ARCH)-$(TCVERSION)/work/$(TC_TARGET)/bin/$(TC_PREFIX)gcc
 ifeq ($(strip $(CMAKE_USE_NASM)),1)
   # Define x86asm
   ifeq ($(findstring $(ARCH),$(i686_ARCHS) $(x64_ARCHS)),$(ARCH))
@@ -82,7 +88,7 @@ ifeq ($(strip $(CMAKE_USE_NASM)),1)
       CMAKE_ASM_COMPILER = $(HOST_NASM)
     else
       DEPENDS += native/nasm
-      NASM_PATH = $(abspath $(CURDIR)/../../native/nasm/work-native/install/usr/local/bin)
+      NASM_PATH = $(BASEDIR)/native/nasm/work-native/install/usr/local/bin
       ENV += PATH=$(NASM_PATH):$$PATH
       ENV += AS=$(NASM_PATH)/nasm
       CMAKE_ASM_COMPILER = $(NASM_PATH)/nasm

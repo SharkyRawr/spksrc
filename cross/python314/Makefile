@@ -1,5 +1,5 @@
 PKG_NAME = python314
-PKG_VERS = 3.14.7
+PKG_VERS = 3.14.10
 PKG_VERS_MAJOR_MINOR = $(word 1,$(subst ., ,$(PKG_VERS))).$(word 2,$(subst ., ,$(PKG_VERS)))
 PKG_EXT = tar.xz
 PKG_DIST_NAME = Python-$(PKG_VERS).$(PKG_EXT)
@@ -48,6 +48,14 @@ INSTALL_TARGET       = $(PKG_NAME)_install
 POST_INSTALL_TARGET  = $(PKG_NAME)_post_install
 
 include ../../mk/spksrc.common.mk
+
+# glibc before 2.9: <endian.h> without htole64() and the other byte-order macros the HACL
+# hashes use, which patches/glibc-lt-2.9 defines; and timerfd_create() without
+# TFD_CLOEXEC, which os.timerfd_create() always passes, so that optional API is left out.
+ifeq ($(call version_lt,$(TC_GLIBC),2.9),1)
+PATCHES += $(sort $(wildcard patches/glibc-lt-2.9/*.patch))
+CONFIGURE_ARGS += ac_cv_func_timerfd_create=no
+endif
 
 # optionally generate optimized code
 ifeq ($(strip $(PYTHON_OPTIMIZE)),1)

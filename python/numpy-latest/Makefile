@@ -1,6 +1,6 @@
-PKG_NAME = numpy_$(PKG_VERS)
+PKG_NAME = numpy-$(PKG_VERS)
 PKG_REAL_NAME = numpy
-PKG_VERS = 2.4.3
+PKG_VERS = 2.4.6
 PKG_EXT = tar.gz
 PKG_DIST_NAME = $(PKG_REAL_NAME)-$(PKG_VERS).$(PKG_EXT)
 PKG_DIST_SITE = https://files.pythonhosted.org/packages/source/n/numpy
@@ -21,10 +21,9 @@ HOMEPAGE = https://numpy.org/
 COMMENT  = NumPy is the fundamental package for scientific computing with Python.
 LICENSE  = NumPy Developers
 
-# Requires gcc>=9.3 to build sucesfully
-# Using patch to allow DSM-7.1 gcc-8.5 compatibility
-REQUIRED_MIN_DSM = 7.1
-REQUIRED_MIN_SRM = 1.3
+# Upstream asks for gcc >= 9.3; 001-downgrade-gcc-minimum-version-to-85.patch
+# lowers that to the 8.5 this builds with.
+MIN_GCC_VERSION = 8.5
 
 include ../../mk/spksrc.common.mk
 
@@ -42,8 +41,18 @@ include ../../mk/spksrc.python-wheel-meson.mk
 numpy_post_configure:
 	@echo "[properties]" > $(WORK_DIR)/$(PKG_DIR)/numpy.meson
 	@echo "needs_exe_wrapper = false" >> $(WORK_DIR)/$(PKG_DIR)/numpy.meson
+# long double representation per target arch (values match numpy's own meson
+# detection patterns; keep in sync with _LDOUBLE_FORMAT_* in
+# mk/spksrc.toolchain/tc_vars.mk): x86_64/i686 80-bit extended, AArch64
+# 128-bit quad, 32-bit ARM and e500/SPE long double is 64-bit double.
 ifeq ($(findstring $(ARCH),$(PPC_ARCHS)),$(ARCH))
 	@echo "longdouble_format = 'IEEE_DOUBLE_BE'" >> $(WORK_DIR)/$(PKG_DIR)/numpy.meson
-else ifeq ($(findstring $(ARCH),$(ARM_ARCHS) $(i686_ARCHS) $(x64_ARCHS)),$(ARCH))
+else ifeq ($(findstring $(ARCH),$(ARMv8_ARCHS)),$(ARCH))
+	@echo "longdouble_format = 'IEEE_QUAD_LE'" >> $(WORK_DIR)/$(PKG_DIR)/numpy.meson
+else ifeq ($(findstring $(ARCH),$(ARMv5_ARCHS) $(ARMv7_ARCHS) $(ARMv7L_ARCHS)),$(ARCH))
 	@echo "longdouble_format = 'IEEE_DOUBLE_LE'" >> $(WORK_DIR)/$(PKG_DIR)/numpy.meson
+else ifeq ($(findstring $(ARCH),$(i686_ARCHS)),$(ARCH))
+	@echo "longdouble_format = 'INTEL_EXTENDED_12_BYTES_LE'" >> $(WORK_DIR)/$(PKG_DIR)/numpy.meson
+else ifeq ($(findstring $(ARCH),$(x64_ARCHS)),$(ARCH))
+	@echo "longdouble_format = 'INTEL_EXTENDED_16_BYTES_LE'" >> $(WORK_DIR)/$(PKG_DIR)/numpy.meson
 endif

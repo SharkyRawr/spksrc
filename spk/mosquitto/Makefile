@@ -1,14 +1,9 @@
 SPK_NAME = mosquitto
 SPK_VERS = 2.1.2
-SPK_REV = 18
+SPK_REV = 20
 SPK_ICON = src/mosquitto.png
 
 DEPENDS = cross/mosquitto
-
-# C++17 required by mosquittopp, GCC < 7 not supported
-REQUIRED_MIN_DSM = 7.0
-REQUIRED_MIN_SRM = 1.3
-UNSUPPORTED_ARCHS = comcerto2k
 
 MAINTAINER = SynoCommunity
 DESCRIPTION = Eclipse Mosquitto is an open source \(EPL/EDL licensed\) message broker that implements the MQTT protocol versions 5.0, 3.1.1 and 3.1.
@@ -35,6 +30,8 @@ SPK_COMMANDS += bin/mosquitto_passwd
 SPK_COMMANDS += bin/mosquitto_rr
 SPK_COMMANDS += bin/mosquitto_pub
 SPK_COMMANDS += bin/mosquitto_sub
+
+PLIST_TRANSFORM = sed -e '/^bin:bin\/sqlite3$$/d'
 
 include ../../mk/spksrc.spk.mk
 

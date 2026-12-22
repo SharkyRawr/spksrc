@@ -8,6 +8,7 @@
 #   MIN_KERNEL_VERSION = 3.10   needs a 3.10 or newer kernel
 #   MIN_GCC_VERSION    = 8      needs gcc 8 or newer
 #   MIN_BINUTILS_VERSION = 2.20 needs binutils 2.20 or newer (as/ld)
+#   MIN_RUSTC_BINUTILS_VERSION = 2.30  needs that ld for the Rust link
 #   MIN_RUSTC_VERSION  = 1.85   needs rustc 1.85 or newer
 #   REQUIRE_64BIT      = 1      needs a 64-bit target
 #
@@ -20,9 +21,10 @@
 # time a toolchain moves, and it cannot express "any arch whose gcc is older than
 # X". A declared floor can, and it stays correct on its own.
 #
-# Resolved statically from the toolchain's own Makefile -- TC_GCC, TC_GLIBC and
-# TC_KERNEL, each declared there beside TC_DIST -- so the answer never depends on
-# how the toolchain was last built.
+# Resolved statically from the toolchain's own Makefile -- TC_GCC, TC_GLIBC,
+# TC_KERNEL and TC_BINUTILS, each declared there beside TC_DIST -- so the answer
+# never depends on how the toolchain was last built. TC_BINUTILS is the one an
+# overlay can replace, and it reports the overlay's version when one is active.
 #
 # A failing check sets TC_CAPABILITY_UNSUPPORTED to a human sentence; pre-check.mk
 # turns that into the arch-refusal error, next to UNSUPPORTED_ARCHS.
@@ -47,7 +49,16 @@ _tc_cap_of    = $(patsubst $(1)=%,%,$(filter $(1)=%,$(_TC_CAP_DECL)))
 TC_GCC      := $(call _tc_cap_of,TC_GCC)
 TC_GLIBC    := $(call _tc_cap_of,TC_GLIBC)
 TC_KERNEL   := $(call _tc_cap_of,TC_KERNEL)
-TC_BINUTILS := $(call _tc_cap_of,TC_BINUTILS)
+
+# TC_BINUTILS is the as/ld a build will actually use: the ACTIVE overlay's, else the
+# toolchain's own, which TC_BINUTILS_VENDOR keeps for a caller that means the stock one.
+# Without this the floor below would refuse an arch the overlay had just equipped -- the
+# whole point of a binutils floor being that a newer as/ld answers it. Inert by default
+# today (OVERLAY_BINUTILS ?= 0, the narrow rust link leaving C on the vendor's); live for
+# OVERLAY_BINUTILS=1, and for a gcc overlay, which turns it on because gcc 8.5 needs its
+# own assembler. overlay.mk resolves the version, where the consumer path is known.
+TC_BINUTILS_VENDOR := $(call _tc_cap_of,TC_BINUTILS)
+TC_BINUTILS := $(call overlay_binutils_version,$(TC_BINUTILS_VENDOR))
 
 # Reasons accumulate rather than overwrite: an arch can miss more than one
 # capability at once -- a 32-bit target on an old gcc fails REQUIRE_64BIT and
@@ -106,21 +117,34 @@ endif
 endif
 endif
 
+# The ld of the Rust link alone: the binutils overlay's under RUSTC_LINK_VIA_BINUTILS_OVERLAY,
+# else the one C links with (TC_BINUTILS).
+TC_RUSTC_BINUTILS := $(if $(and $(filter 1,$(RUSTC_LINK_VIA_BINUTILS_OVERLAY)),$(strip $(_OVERLAY_BINUTILS_DIR))),$(OVERLAY_BINUTILS_VERSION),$(TC_BINUTILS))
+
+ifneq ($(strip $(MIN_RUSTC_BINUTILS_VERSION)),)
+ifneq ($(strip $(TC_RUSTC_BINUTILS)),)
+ifeq ($(call version_ge,$(TC_RUSTC_BINUTILS),$(MIN_RUSTC_BINUTILS_VERSION)),)
+TC_CAPABILITY_UNSUPPORTED := $(call comma_append,$(TC_CAPABILITY_UNSUPPORTED),rust link binutils $(TC_RUSTC_BINUTILS) < $(MIN_RUSTC_BINUTILS_VERSION))
+endif
+endif
+endif
+
 # ---- rustc: the rust version the toolchain pins -----------------------------
-# PKG_VERS of the rust consumer overlay.mk settled on: it narrows the arch's consumers to
-# one version and one gcc variant, so firstword just unwraps. Else a toolchain's own pin.
-_TC_CAP_RUST_MK := $(wildcard $(firstword $(TC_OVERLAY_RUSTC))/Makefile)
+# PKG_VERS of the rust consumer overlay.mk settled on, when it is active: it narrows the arch's
+# consumers to one version and one gcc variant, so firstword just unwraps. Else a toolchain's
+# own pin.
+_TC_CAP_RUST_MK := $(if $(_OVERLAY_RUSTC_ON),$(wildcard $(firstword $(_OVERLAY_RUSTC_DIR))/Makefile))
 ifneq ($(strip $(_TC_CAP_RUST_MK)),)
-_TC_CAP_RUSTC := $(shell sed -n 's/^PKG_VERS *= *//p' $(_TC_CAP_RUST_MK) 2>/dev/null)
+_TC_CAP_RUSTC := $(call read_makefile_var,$(_TC_CAP_RUST_MK),PKG_VERS)
 else
-_TC_CAP_RUSTC := $(shell sed -n 's/^TC_RUSTC *= *//p' $(_TC_CAP_MK) 2>/dev/null)
+_TC_CAP_RUSTC := $(call read_makefile_var,$(_TC_CAP_MK),TC_RUSTC)
 endif
 
 # Published beside TC_GCC/TC_GLIBC/TC_KERNEL, and never empty: only an ACTIVE overlay pins a
 # version, otherwise the arch really does build on rustup 'stable' -- which sorts above every
 # number, so it clears any floor without a network query.
 # ?=, so spksrc.toolchain.mk keeps the last word inside a toolchain dir.
-TC_RUSTC ?= $(if $(OVERLAY_RUSTC_ON),$(_TC_CAP_RUSTC),stable)
+TC_RUSTC ?= $(if $(_OVERLAY_RUSTC_ON),$(_TC_CAP_RUSTC),stable)
 
 ifneq ($(strip $(MIN_RUSTC_VERSION)),)
 ifeq ($(call version_ge,$(TC_RUSTC),$(MIN_RUSTC_VERSION)),)

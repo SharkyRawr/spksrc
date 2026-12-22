@@ -49,8 +49,20 @@
 # Notes:
 #  - The toolchain target is idempotent: if the cookie exists, it is skipped.
 #  - Logging is centralized via RUNLOG and applied to the full build.
-#  - This makefile orchestrates modular logic implemented under
-#    mk/spksrc.toolchain/.
+#  - This makefile orchestrates modular logic implemented under mk/spksrc.toolchain/,
+#    in include order:
+#
+#      mk/spksrc.toolchain/
+#      ├── tc-base.mk       : core toolchain identity and versioning variables
+#      ├── tc-flags.mk      : compiler, linker and language tool defaults
+#      ├── tc-url.mk        : download locations and filenames
+#      ├── tc-versions.mk   : Synology OS versions to toolchain metadata
+#      ├── tc-normalize.mk  : post-extraction normalization of the sysroot
+#      ├── overlay/
+#      │   ├── binutils.mk  : uses the binutils overlay (shim, -B), cleans every overlay
+#      │   └── rustc.mk     : uses the rust overlay (synology triple, rustup toolchain)
+#      ├── tc-rust.mk       : rustup base install and target support
+#      └── tc_vars.mk       : generates the tc_vars* files
 #
 ###############################################################################
 # Cross-compilation orchestration overview
@@ -129,7 +141,7 @@ include ../../mk/spksrc.rules.mk
 TOOLCHAIN_COOKIE = $(TC_WORK_DIR)/.$(COOKIE_PREFIX)toolchain_done
 
 TC = syno$(TC_ARCH_SUFFIX)
-TC_WORK_DIR ?= $(abspath $(WORK_DIR)/../../../toolchain/$(TC)/work)
+TC_WORK_DIR ?= $(BASEDIR)/toolchain/$(TC)/work
 
 # Define $(RUN) for other targets (download, extract, patch, etc)
 RUN = cd $(TC_WORK_DIR)/$(TC_TARGET) && env $(ENV)
@@ -155,7 +167,7 @@ endif
 
 #####
 
-include ../../mk/spksrc.rules/depend.mk
+include ../../mk/spksrc.rules/dependency.mk
 
 include ../../mk/spksrc.toolchain/tc-base.mk
 include ../../mk/spksrc.toolchain/tc-flags.mk
@@ -183,21 +195,35 @@ rustup-rustc: patch
 # The rust version this toolchain runs: the overlay's own PKG_VERS when the overlay is ACTIVE
 # (single source of truth, never hardcoded per base toolchain); otherwise left to env-rust.mk's
 # 'stable'. Availability/request/active are resolved in spksrc.common/overlay.mk.
-ifeq ($(OVERLAY_RUSTC_ON),1)
-TC_RUSTC := $(shell sed -n 's/^PKG_VERS[[:space:]]*=[[:space:]]*//p' $(firstword $(TC_OVERLAY_RUSTC))/Makefile)
+ifeq ($(_OVERLAY_RUSTC_ON),1)
+TC_RUSTC := $(call read_makefile_var,$(firstword $(_OVERLAY_RUSTC_DIR))/Makefile,PKG_VERS)
 endif
 
-# Pull the rust overlay .txz via the consumer-dir DEPENDS -- whenever one ships, so the archive
-# is provisioned even with the overlay switched off.
-ifneq ($(strip $(TC_OVERLAY_RUSTC)),)
-DEPENDS += toolchain/$(notdir $(firstword $(TC_OVERLAY_RUSTC)))
+# Every overlay the arch ships, as a consumer-dir DEPENDS, whether a build uses it or not:
+# installed with the toolchain, cleaned with it (spksrc.toolchain/overlay/binutils.mk).
+ifneq ($(strip $(TC_OVERLAY_ALL)),)
+DEPENDS += $(addprefix overlay/,$(notdir $(TC_OVERLAY_ALL)))
 endif
 
-# OVERLAY_<component> family together, base layer first: overlay-binutils sets the
-# shim path / -B flag / RUST_LINK_VIA_BINUTILS that overlay-rustc + tc_vars read, and
-# overlay-rustc resolves TC_RUSTUP_TOOLCHAIN / RUST_TARGET that tc-rust then consumes.
-include ../../mk/spksrc.toolchain/overlay-binutils.mk
-include ../../mk/spksrc.toolchain/overlay-rustc.mk
+# The same installs at every request for the toolchain, its cookie or not (every build asks
+# for it before tcvars): an overlay cleaned on its own, or new since, goes in as depend puts
+# it, in a clean environment. TC_OVERLAY_ALL lists binutils first, whose as/ld the gcc
+# overlay links. Locked apart from the toolchain's own lock, which stage0 holds around it.
+.PHONY: toolchain-overlays
+toolchain-overlays:
+	@exec 9>$(TC_WORK_DIR).overlays.lock ; flock 9 ; \
+	for d in $(_TC_OVERLAYS_MISSING) ; do \
+	  env -i PATH=$(PATH) LOG_DIR=$(LOG_DIR) $(MAKE) --no-print-directory -C $$d || exit 1 ; \
+	done
+# Those without their install cookie (.<component>-install_done). Read before the lock: one
+# installed meanwhile only finds its own cookie and does nothing.
+_TC_OVERLAYS_MISSING = $(foreach d,$(TC_OVERLAY_ALL),$(if $(wildcard $(d)/work/.$(call overlay_component,$(d))-install_done),,$(d)))
+
+# OVERLAY_<component> family together, base layer first: overlay/binutils.mk sets the
+# shim path / -B flag that overlay/rustc.mk and tc_vars read, and overlay/rustc.mk
+# resolves TC_RUSTUP_TOOLCHAIN / RUST_TARGET that tc-rust.mk then consumes.
+include ../../mk/spksrc.toolchain/overlay/binutils.mk
+include ../../mk/spksrc.toolchain/overlay/rustc.mk
 include ../../mk/spksrc.toolchain/tc-rust.mk
 
 include ../../mk/spksrc.toolchain/tc_vars.mk
@@ -222,7 +248,7 @@ pre_toolchain_target: toolchain_msg
 .PHONY: _all
 # No tcvars: the generated files belong to the build tree that asked for them, in its own
 # work dir, never to the toolchain shared by every tree (spksrc.common/stage0.mk).
-_all: status rustup-rustc depend
+_all: status rustup-rustc depend overlay-binutils-gcc-vendor
 
 # toolchain_target wraps _all with logging
 .PHONY: toolchain_target
@@ -241,5 +267,5 @@ $(TOOLCHAIN_COOKIE): $(POST_TOOLCHAIN_TARGET)
 	@touch -f $@
 
 else
-toolchain: ;
+toolchain: overlay-binutils-gcc-vendor
 endif
